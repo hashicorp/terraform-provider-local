@@ -42,7 +42,8 @@ func (e *localFileEphemeralResource) Schema(_ context.Context, _ ephemeral.Schem
 			"filename": schema.StringAttribute{
 				Description: "The path to the file that will be created.\n " +
 					"Missing parent directories will be created.\n " +
-					"If the file already exists, it will be overridden with the given content.",
+					"If the file already exists, it will be overridden with the given content.\n " +
+					"The file is deleted when the ephemeral resource is closed, including any file that existed before.",
 				Required: true,
 			},
 			"content": schema.StringAttribute{

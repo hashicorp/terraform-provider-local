@@ -22,6 +22,13 @@ they are not actually sensitive values.
 File content must be specified with _exactly_ one of the arguments `content`,
 `content_base64`, or `source`.
 
+~> **Note about file lifecycle**
+The file only exists while the ephemeral resource is open. When Terraform
+closes the resource, the file at `filename` is deleted. If a file already
+existed at that path, it is overwritten and then deleted, so its original
+content is lost. Use a path that no other process or resource relies on.
+Parent directories created for the file are not removed.
+
 ## Example Usage
 
 ```terraform
@@ -45,6 +52,7 @@ resource "terraform_data" "foo" {
 - `filename` (String) The path to the file that will be created.
  Missing parent directories will be created.
  If the file already exists, it will be overridden with the given content.
+ The file is deleted when the ephemeral resource is closed, including any file that existed before.
 
 ### Optional
 
