@@ -5,7 +5,9 @@ package provider
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -151,14 +153,14 @@ func (e *localFileEphemeralResource) Open(ctx context.Context, req ephemeral.Ope
 	privateData, _ := json.Marshal(localFilePrivateData{Filename: destination})
 	resp.Private.SetKey(ctx, "local_file_data", privateData)
 
+	dirPerm = data.DirectoryPermission.ValueString()
+	if dirPerm == "" {
+		dirPerm = "0777"
+	}
+	data.DirectoryPermission = localtypes.FilePermissionValue{StringValue: basetypes.NewStringValue(dirPerm)}
+
 	destinationDir := filepath.Dir(destination)
 	if _, err := os.Stat(destinationDir); err != nil {
-		dirPerm = data.DirectoryPermission.ValueString()
-		if dirPerm == "" {
-			dirPerm = "0777"
-		}
-		dirPermData := localtypes.FilePermissionValue{StringValue: basetypes.NewStringValue(dirPerm)}
-		data.DirectoryPermission = dirPermData
 		dirMode, _ := strconv.ParseInt(dirPerm, 8, 64)
 		if err := os.MkdirAll(destinationDir, os.FileMode(dirMode)); err != nil {
 			resp.Diagnostics.AddError(
@@ -179,7 +181,7 @@ func (e *localFileEphemeralResource) Open(ctx context.Context, req ephemeral.Ope
 
 	fileMode, _ := strconv.ParseInt(filePerm, 8, 64)
 
-	if err := os.WriteFile(destination, content, os.FileMode(fileMode)); err != nil {
+	if err := writeFileAtomic(destination, content, os.FileMode(fileMode)); err != nil {
 		resp.Diagnostics.AddError(
 			"Create local file error",
 			"An unexpected error occurred while writing the file\n\n+"+
@@ -222,8 +224,57 @@ func (e *localFileEphemeralResource) Close(ctx context.Context, req ephemeral.Cl
 
 	if privateData.Filename != "" {
 		tflog.Debug(ctx, fmt.Sprintf("Deleting ephemeral file: %s", privateData.Filename))
-		os.Remove(privateData.Filename)
+		if err := os.Remove(privateData.Filename); err != nil && !os.IsNotExist(err) {
+			resp.Diagnostics.AddError(
+				"Delete ephemeral local file error",
+				"An unexpected error occurred while deleting the ephemeral file, "+
+					"which may still contain sensitive content\n\n"+
+					fmt.Sprintf("Original Error: %s", err),
+			)
+		}
 	}
+}
+
+// writeFileAtomic writes content to a new file in the same directory as
+// destination, created with the given permissions (subject to umask), and
+// then renames it over destination. Unlike os.WriteFile, this ensures the
+// requested permissions apply even when destination already exists, and the
+// content is never written into a file with broader permissions.
+func writeFileAtomic(destination string, content []byte, perm os.FileMode) error {
+	dir, base := filepath.Split(destination)
+
+	var f *os.File
+	var tmpName string
+	var err error
+	for i := 0; i < 100; i++ {
+		suffix := make([]byte, 8)
+		if _, err = rand.Read(suffix); err != nil {
+			return err
+		}
+		tmpName = filepath.Join(dir, fmt.Sprintf(".%s.%s.tmp", base, hex.EncodeToString(suffix)))
+		f, err = os.OpenFile(tmpName, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
+		if !os.IsExist(err) {
+			break
+		}
+	}
+	if err != nil {
+		return err
+	}
+
+	if _, err := f.Write(content); err != nil {
+		f.Close()
+		os.Remove(tmpName)
+		return err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	if err := os.Rename(tmpName, destination); err != nil {
+		os.Remove(tmpName)
+		return err
+	}
+	return nil
 }
 
 func parseEphemeralLocalFileContent(data localFileEphemeralResourceModelV0) ([]byte, error) {

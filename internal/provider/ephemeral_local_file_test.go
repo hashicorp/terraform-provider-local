@@ -5,10 +5,14 @@ package provider
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/echoprovider"
 	r "github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/knownvalue"
 	"github.com/hashicorp/terraform-plugin-testing/statecheck"
@@ -176,4 +180,122 @@ provider "echo" {
 
 resource "echo" "local_file" {}
 `, content, filename)
+}
+
+// The file only exists while the ephemeral resource is open, so these tests
+// use the `local_command` ephemeral resource to inspect it during that window.
+// Referencing `ephemeral.local_file.file.filename` ensures it is opened first.
+
+func TestEphemeralLocalFile_ContentWrittenWhileOpen(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("test uses cat, which is not available on Windows")
+	}
+
+	f := filepath.Join(t.TempDir(), "local_file")
+
+	r.UnitTest(t, r.TestCase{
+		TerraformVersionChecks: []tfversion.TerraformVersionCheck{
+			tfversion.SkipBelow(tfversion.Version1_10_0),
+		},
+		ProtoV5ProviderFactories: protoV5ProviderFactories(),
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"echo": echoprovider.NewProviderServer(),
+		},
+		Steps: []r.TestStep{
+			{
+				Config: fmt.Sprintf(`
+ephemeral "local_file" "file" {
+	content  = "This is some content"
+	filename = %[1]q
+}
+
+ephemeral "local_command" "read" {
+	command   = "cat"
+	arguments = [ephemeral.local_file.file.filename]
+}
+
+provider "echo" {
+	data = {
+		stdout               = ephemeral.local_command.read.stdout
+		file_permission      = ephemeral.local_file.file.file_permission
+		directory_permission = ephemeral.local_file.file.directory_permission
+	}
+}
+
+resource "echo" "local_file" {}
+`, f),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("stdout"), knownvalue.StringExact("This is some content")),
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("file_permission"), knownvalue.StringExact("0777")),
+					// The parent directory already exists, but the default is still reported.
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("directory_permission"), knownvalue.StringExact("0777")),
+				},
+				Check: checkFileDeleted(f),
+			},
+		},
+		CheckDestroy: checkFileDeleted(f),
+	})
+}
+
+func TestEphemeralLocalFile_PermissionsAppliedToExistingFile(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("file permissions are not supported on Windows")
+	}
+
+	f := filepath.Join(t.TempDir(), "local_file")
+	if err := os.WriteFile(f, []byte("pre-existing content"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	// os.WriteFile does not change the mode of an existing file, so make sure
+	// the starting mode is what we expect regardless of umask.
+	if err := os.Chmod(f, 0644); err != nil {
+		t.Fatal(err)
+	}
+
+	r.UnitTest(t, r.TestCase{
+		TerraformVersionChecks: []tfversion.TerraformVersionCheck{
+			tfversion.SkipBelow(tfversion.Version1_10_0),
+		},
+		ProtoV5ProviderFactories: protoV5ProviderFactories(),
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"echo": echoprovider.NewProviderServer(),
+		},
+		Steps: []r.TestStep{
+			{
+				// find prints the path only if the mode is exactly 0600.
+				Config: fmt.Sprintf(`
+ephemeral "local_file" "file" {
+	content         = "secret content"
+	filename        = %[1]q
+	file_permission = "0600"
+}
+
+ephemeral "local_command" "perm" {
+	command   = "find"
+	arguments = [ephemeral.local_file.file.filename, "-perm", "600"]
+}
+
+ephemeral "local_command" "read" {
+	command   = "cat"
+	arguments = [ephemeral.local_file.file.filename]
+}
+
+provider "echo" {
+	data = {
+		perm   = trimspace(ephemeral.local_command.perm.stdout)
+		stdout = ephemeral.local_command.read.stdout
+	}
+}
+
+resource "echo" "local_file" {}
+`, f),
+				ConfigStateChecks: []statecheck.StateCheck{
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("perm"), knownvalue.StringExact(f)),
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("stdout"), knownvalue.StringExact("secret content")),
+				},
+				Check: checkFileDeleted(f),
+			},
+		},
+		CheckDestroy: checkFileDeleted(f),
+	})
 }
