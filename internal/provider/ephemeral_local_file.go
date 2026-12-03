@@ -82,7 +82,7 @@ func (e *localFileEphemeralResource) Schema(_ context.Context, _ ephemeral.Schem
 				CustomType: localtypes.NewFilePermissionType(),
 				Description: "Permissions to set for the output file (before umask), expressed as string in\n " +
 					"[numeric notation](https://en.wikipedia.org/wiki/File-system_permissions#Numeric_notation).\n " +
-					"Default value is `\"0777\"`.",
+					"Default value is `\"0700\"`.",
 				Optional: true,
 				Computed: true,
 			},
@@ -90,7 +90,7 @@ func (e *localFileEphemeralResource) Schema(_ context.Context, _ ephemeral.Schem
 				CustomType: localtypes.NewFilePermissionType(),
 				Description: "Permissions to set for directories created (before umask), expressed as string in\n " +
 					"[numeric notation](https://en.wikipedia.org/wiki/File-system_permissions#Numeric_notation).\n " +
-					"Default value is `\"0777\"`.",
+					"Default value is `\"0700\"`.",
 				Optional: true,
 				Computed: true,
 			},
@@ -155,7 +155,7 @@ func (e *localFileEphemeralResource) Open(ctx context.Context, req ephemeral.Ope
 
 	dirPerm = data.DirectoryPermission.ValueString()
 	if dirPerm == "" {
-		dirPerm = "0777"
+		dirPerm = "0700"
 	}
 	data.DirectoryPermission = localtypes.FilePermissionValue{StringValue: basetypes.NewStringValue(dirPerm)}
 
@@ -174,7 +174,7 @@ func (e *localFileEphemeralResource) Open(ctx context.Context, req ephemeral.Ope
 
 	filePerm = data.FilePermission.ValueString()
 	if filePerm == "" {
-		filePerm = "0777"
+		filePerm = "0700"
 	}
 	filePermData := localtypes.FilePermissionValue{StringValue: basetypes.NewStringValue(filePerm)}
 	data.FilePermission = filePermData

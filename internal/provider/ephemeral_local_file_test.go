@@ -188,7 +188,7 @@ resource "echo" "local_file" {}
 
 func TestEphemeralLocalFile_ContentWrittenWhileOpen(t *testing.T) {
 	if runtime.GOOS == "windows" {
-		t.Skip("test uses cat, which is not available on Windows")
+		t.Skip("test uses cat and find, which are not available on Windows")
 	}
 
 	f := filepath.Join(t.TempDir(), "local_file")
@@ -214,9 +214,16 @@ ephemeral "local_command" "read" {
 	arguments = [ephemeral.local_file.file.filename]
 }
 
+# find prints the path only if the mode is exactly 0700.
+ephemeral "local_command" "perm" {
+	command   = "find"
+	arguments = [ephemeral.local_file.file.filename, "-perm", "700"]
+}
+
 provider "echo" {
 	data = {
 		stdout               = ephemeral.local_command.read.stdout
+		perm                 = trimspace(ephemeral.local_command.perm.stdout)
 		file_permission      = ephemeral.local_file.file.file_permission
 		directory_permission = ephemeral.local_file.file.directory_permission
 	}
@@ -226,9 +233,10 @@ resource "echo" "local_file" {}
 `, f),
 				ConfigStateChecks: []statecheck.StateCheck{
 					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("stdout"), knownvalue.StringExact("This is some content")),
-					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("file_permission"), knownvalue.StringExact("0777")),
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("file_permission"), knownvalue.StringExact("0700")),
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("perm"), knownvalue.StringExact(f)),
 					// The parent directory already exists, but the default is still reported.
-					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("directory_permission"), knownvalue.StringExact("0777")),
+					statecheck.ExpectKnownValue("echo.local_file", tfjsonpath.New("data").AtMapKey("directory_permission"), knownvalue.StringExact("0700")),
 				},
 				Check: checkFileDeleted(f),
 			},

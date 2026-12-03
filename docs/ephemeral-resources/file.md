@@ -56,10 +56,10 @@ resource "terraform_data" "foo" {
  Exactly one of these three arguments must be specified.
 - `directory_permission` (String) Permissions to set for directories created (before umask), expressed as string in
  [numeric notation](https://en.wikipedia.org/wiki/File-system_permissions#Numeric_notation).
- Default value is `"0777"`.
+ Default value is `"0700"`.
 - `file_permission` (String) Permissions to set for the output file (before umask), expressed as string in
  [numeric notation](https://en.wikipedia.org/wiki/File-system_permissions#Numeric_notation).
- Default value is `"0777"`.
+ Default value is `"0700"`.
 - `source` (String) Path to file to use as source for the one we are creating.
  Conflicts with `content` and `content_base64`.
  Exactly one of these three arguments must be specified.
