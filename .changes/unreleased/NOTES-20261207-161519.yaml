@@ -1,0 +1,5 @@
+kind: NOTES
+body: Upgrade the Go toolchain to 1.26.11 to mitigate the eMudhra certificate authority vulnerability (CVE-2026-111943) and other standard library vulnerabilities, and update golang.org/x/net to v0.63.0 and golang.org/x/crypto to v0.60.0 to address security vulnerabilities.
+time: 2026-12-07T16:15:19.891856+01:00
+custom:
+    Issue: "535"
