@@ -1,6 +1,6 @@
 module github.com/terraform-providers/terraform-provider-local
 
-go 1.26.8
+go 1.26.12
 
 require (
 	github.com/google/go-cmp v0.7.0
