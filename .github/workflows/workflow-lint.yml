@@ -1,0 +1,54 @@
+name: Workflow Lint
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+      - '**/*.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    name: actionlint & shellcheck
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install actionlint (SHA256-verified)
+        run: |
+          VERSION="1.7.12"
+          EXPECTED_SHA256="8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+          curl -sfL "https://github.com/rhysd/actionlint/releases/download/v${VERSION}/actionlint_${VERSION}_linux_amd64.tar.gz" -o /tmp/actionlint.tar.gz
+          echo "${EXPECTED_SHA256}  /tmp/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tar.gz -C /tmp actionlint
+          sudo mv /tmp/actionlint /usr/local/bin/actionlint
+      - name: Run actionlint
+        run: actionlint
+      - name: Run shellcheck on repository scripts
+        run: |
+          mapfile -t scripts < <(find . -name '*.sh' -not -path './.git/*' -not -path './vendor/*' -not -path './examples/*' -not -path '*/testdata/*')
+          if [ "${#scripts[@]}" -gt 0 ]; then
+            shellcheck --severity=error "${scripts[@]}"
+          fi
+
+  zizmor:
+    name: zizmor
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          # Include ci-changie.yml, issue-comment-triage.yml, lock.yml once hardened in hashicorp/terraform-devex-repos
+          inputs: .github/workflows/build.yml .github/workflows/compliance.yml .github/workflows/issue-opened.yml .github/workflows/test.yml .github/workflows/workflow-lint.yml
+          online-audits: false
+          persona: regular
+          advanced-security: false
+          annotations: true
