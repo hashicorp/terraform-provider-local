@@ -3,7 +3,9 @@
 name: Issue Comment Triage
 
 on:
-  issue_comment:
+  # Only removes the waiting-response label via gh; no checkout, and no
+  # comment content is used, so the issue_comment trigger is safe here.
+  issue_comment: # zizmor: ignore[dangerous-triggers]
     types: [created]
 
 permissions:
