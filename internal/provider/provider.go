@@ -11,6 +11,7 @@ import (
 	"crypto/sha512"
 	"encoding/base64"
 	"encoding/hex"
+	"os"
 
 	"github.com/hashicorp/terraform-plugin-framework/action"
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
@@ -19,6 +20,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
+	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var (
@@ -70,11 +72,27 @@ func (p *localProvider) Actions(ctx context.Context) []func() action.Action {
 func (p *localProvider) EphemeralResources(ctx context.Context) []func() ephemeral.EphemeralResource {
 	return []func() ephemeral.EphemeralResource{
 		NewLocalCommandEphemeral,
+		NewLocalFileEphemeralResource,
 	}
 }
 
 func (p *localProvider) Schema(ctx context.Context, req provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{}
+}
+
+// parseFileContent returns the bytes to write for whichever of the file
+// content arguments is set: content_base64 is decoded, source is read from
+// disk, and content is used as it is.
+func parseFileContent(content, contentBase64, source types.String) ([]byte, error) {
+	if !contentBase64.IsNull() && !contentBase64.IsUnknown() {
+		return base64.StdEncoding.DecodeString(contentBase64.ValueString())
+	}
+
+	if !source.IsNull() && !source.IsUnknown() {
+		return os.ReadFile(source.ValueString())
+	}
+
+	return []byte(content.ValueString()), nil
 }
 
 type fileChecksums struct {

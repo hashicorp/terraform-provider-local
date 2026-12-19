@@ -11,6 +11,8 @@ import (
 
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 	"github.com/hashicorp/terraform-plugin-go/tfprotov5"
+	"github.com/hashicorp/terraform-plugin-go/tfprotov6"
+	"github.com/hashicorp/terraform-plugin-testing/echoprovider"
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 )
@@ -18,6 +20,12 @@ import (
 func protoV5ProviderFactories() map[string]func() (tfprotov5.ProviderServer, error) {
 	return map[string]func() (tfprotov5.ProviderServer, error){
 		"local": providerserver.NewProtocol5WithError(New()),
+	}
+}
+
+func protoV6ProviderFactories() map[string]func() (tfprotov6.ProviderServer, error) {
+	return map[string]func() (tfprotov6.ProviderServer, error){
+		"echo": echoprovider.NewProviderServer(),
 	}
 }
 
@@ -79,9 +87,17 @@ func checkFilePermissions(destinationFilePath string) resource.TestCheckFunc {
 }
 
 func checkDirectoryPermissions(destinationFilePath string) resource.TestCheckFunc {
+	return checkDirectoryMode(path.Dir(destinationFilePath), 0700)
+}
+
+func checkDirectoryMode(directoryPath string, directoryPermission os.FileMode) resource.TestCheckFunc {
 	return func(s *terraform.State) error {
-		directoryPermission := os.FileMode(0700)
-		dirInfo, _ := os.Stat(path.Dir(destinationFilePath))
+		dirInfo, err := os.Stat(directoryPath)
+		if err != nil {
+			return fmt.Errorf("Error occurred while retrieving directory info at path: %s\n, error: %s\n",
+				directoryPath, err)
+		}
+
 		// we have to use FileMode.Perm() here, otherwise directory bit causes issues
 		if dirInfo.Mode().Perm() != directoryPermission.Perm() {
 			return fmt.Errorf(

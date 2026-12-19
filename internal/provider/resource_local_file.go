@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"crypto/sha1"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -294,17 +293,8 @@ func parseLocalFileContent(plan localFileResourceModelV0) ([]byte, error) {
 	if !plan.SensitiveContent.IsNull() && !plan.SensitiveContent.IsUnknown() {
 		return []byte(plan.SensitiveContent.ValueString()), nil
 	}
-	if !plan.ContentBase64.IsNull() && !plan.ContentBase64.IsUnknown() {
-		return base64.StdEncoding.DecodeString(plan.ContentBase64.ValueString())
-	}
 
-	if !plan.Source.IsNull() && !plan.Source.IsUnknown() {
-		sourceFileContent := plan.Source.ValueString()
-		return os.ReadFile(sourceFileContent)
-	}
-
-	content := plan.Content.ValueString()
-	return []byte(content), nil
+	return parseFileContent(plan.Content, plan.ContentBase64, plan.Source)
 }
 
 type localFileResourceModelV0 struct {
