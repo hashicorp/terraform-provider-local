@@ -1,0 +1,6 @@
+kind: FEATURES
+body: 'ephemeral/local_file: New ephemeral resource that writes a file to the local
+    filesystem and deletes it when Terraform closes the ephemeral resource.'
+time: 2026-12-20T06:39:32.000000+11:00
+custom:
+    Issue: "440"
