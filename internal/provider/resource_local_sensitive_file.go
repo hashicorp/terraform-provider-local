@@ -6,7 +6,6 @@ package provider
 import (
 	"context"
 	"crypto/sha1"
-	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"os"
@@ -164,7 +163,7 @@ func (n *localSensitiveFileResource) Create(ctx context.Context, req resource.Cr
 		return
 	}
 
-	content, err := parseLocalSensitiveFileContent(plan)
+	content, err := parseFileContent(plan.Content, plan.ContentBase64, plan.Source)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Create local sensitive file error",
@@ -268,20 +267,6 @@ func (n *localSensitiveFileResource) Delete(ctx context.Context, req resource.De
 	var filename string
 	req.State.GetAttribute(ctx, path.Root("filename"), &filename)
 	os.Remove(filename)
-}
-
-func parseLocalSensitiveFileContent(plan localSensitiveFileResourceModelV0) ([]byte, error) {
-	if !plan.ContentBase64.IsNull() && !plan.ContentBase64.IsUnknown() {
-		return base64.StdEncoding.DecodeString(plan.ContentBase64.ValueString())
-	}
-
-	if !plan.Source.IsNull() && !plan.Source.IsUnknown() {
-		sourceFileContent := plan.Source.ValueString()
-		return os.ReadFile(sourceFileContent)
-	}
-
-	content := plan.Content.ValueString()
-	return []byte(content), nil
 }
 
 type localSensitiveFileResourceModelV0 struct {

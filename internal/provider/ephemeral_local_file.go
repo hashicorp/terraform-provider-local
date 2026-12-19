@@ -5,7 +5,6 @@ package provider
 
 import (
 	"context"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -135,7 +134,7 @@ func (e *localFileEphemeralResource) Open(ctx context.Context, req ephemeral.Ope
 		return
 	}
 
-	content, err := parseEphemeralLocalFileContent(data)
+	content, err := parseFileContent(data.Content, data.ContentBase64, data.Source)
 	if err != nil {
 		resp.Diagnostics.AddError(
 			"Create ephemeral local file error",
@@ -277,20 +276,6 @@ func writeNewFile(destination string, content []byte, perm os.FileMode) error {
 		os.Remove(destination)
 	}
 	return err
-}
-
-func parseEphemeralLocalFileContent(data localFileEphemeralResourceModelV0) ([]byte, error) {
-	if !data.ContentBase64.IsNull() && !data.ContentBase64.IsUnknown() {
-		return base64.StdEncoding.DecodeString(data.ContentBase64.ValueString())
-	}
-
-	if !data.Source.IsNull() && !data.Source.IsUnknown() {
-		sourceFileContent := data.Source.ValueString()
-		return os.ReadFile(sourceFileContent)
-	}
-
-	content := data.Content.ValueString()
-	return []byte(content), nil
 }
 
 type localFileEphemeralResourceModelV0 struct {
